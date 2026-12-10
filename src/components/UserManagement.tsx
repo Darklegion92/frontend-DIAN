@@ -63,6 +63,7 @@ const UserManagement: React.FC = () => {
         last_name_person_responsible: userData.last_name_person_responsible,
         job_title_person_responsible: userData.job_title_person_responsible,
         organization_department_person_responsible: userData.organization_department_person_responsible,
+        max_companies: userData.max_companies,
       };
       
       if (!createData.password) {
@@ -91,6 +92,7 @@ const UserManagement: React.FC = () => {
         last_name_person_responsible: userData.last_name_person_responsible,
         job_title_person_responsible: userData.job_title_person_responsible,
         organization_department_person_responsible: userData.organization_department_person_responsible,
+        max_companies: userData.max_companies,
       };
       
       // Solo incluir contraseña si se proporcionó
@@ -264,6 +266,9 @@ const UserManagement: React.FC = () => {
                   Rol
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Cupo Clientes
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Fecha de Registro
                 </th>
                 <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -287,6 +292,30 @@ const UserManagement: React.FC = () => {
                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getRoleBadgeColor(user.role)}`}>
                       {getRoleDisplayName(user.role)}
                     </span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm">
+                    {user.role === UserRole.DEALER ? (
+                      (() => {
+                        const assigned = user.assigned_companies_count ?? 0;
+                        const max = user.max_companies;
+                        const atLimit = max !== null && max !== undefined && assigned >= max;
+                        return (
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                              atLimit
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-blue-100 text-blue-800'
+                            }`}
+                          >
+                            {max !== null && max !== undefined
+                              ? `${assigned} / ${max}`
+                              : `${assigned} / Ilimitado`}
+                          </span>
+                        );
+                      })()
+                    ) : (
+                      <span className="text-gray-400">—</span>
+                    )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {new Date(user.createdAt).toLocaleDateString('es-ES', {

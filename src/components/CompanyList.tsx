@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Search, Plus, Eye, Calendar, MapPin, Phone, Mail, MoreVertical, FileText, Shield, FolderOpen, ChevronDown, ArrowUpCircle, Settings, Upload, Image, X, FlaskConical, Users, CheckCircle2 } from 'lucide-react';
-import { Company, PaginatedResponse, PaginationQuery } from '../types/company';
+import { Building2, Search, Plus, Eye, Calendar, MapPin, Phone, Mail, MoreVertical, FileText, Shield, FolderOpen, ChevronDown, ArrowUpCircle, Settings, Upload, Image, X, FlaskConical, Users, CheckCircle2, BellRing, AlertTriangle } from 'lucide-react';
+import { BatchExpirationCheckResult, Company, DealerQuota, PaginatedResponse, PaginationQuery } from '../types/company';
+import { User, authService } from '../services/authService';
 import { companyService } from '../services/companyService';
 import { invoiceService, GenerateTestInvoiceResult } from '../services/invoiceService';
 import { payrollService, GenerateTestPayrollResult } from '../services/payrollService';
@@ -11,11 +12,21 @@ import Input from './Input';
 import CertificateUploadModal from './CertificateUploadModal';
 import ProductionModal from './ProductionModal';
 import SoftwareModal from './SoftwareModal';
+import CompanyExpirationModal from './CompanyExpirationModal';
+import SendReminderModal from './SendReminderModal';
 import { usePermissions } from '../hooks/usePermissions';
+import { formatYmdDisplay, getExpirationStatus } from '../utils/expirationUtils';
 
 const CompanyList: React.FC = () => {
   const navigate = useNavigate();
-  const { canCreateCompany, canEditCompany } = usePermissions();
+  const {
+    canCreateCompany,
+    canEditCompany,
+    canSendExpirationReminder,
+    canRunBatchExpirationCheck,
+    isAdmin,
+    isDealer,
+  } = usePermissions();
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +39,29 @@ const CompanyList: React.FC = () => {
     hasNextPage: false
   });
   const [searchTerm, setSearchTerm] = useState('');
+  const [expirationStatusFilter, setExpirationStatusFilter] = useState<PaginationQuery['expirationStatus']>('');
+  const [dealerFilter, setDealerFilter] = useState('');
+  const [dealers, setDealers] = useState<User[]>([]);
+  const [dealerQuota, setDealerQuota] = useState<DealerQuota | null>(null);
+  const [checkingExpirations, setCheckingExpirations] = useState(false);
+  const [batchCheckResult, setBatchCheckResult] = useState<BatchExpirationCheckResult | null>(null);
   const [openDropdown, setOpenDropdown] = useState<number | null>(null);
+
+  const [expirationModal, setExpirationModal] = useState<{
+    isOpen: boolean;
+    company: Company | null;
+  }>({
+    isOpen: false,
+    company: null,
+  });
+
+  const [reminderModal, setReminderModal] = useState<{
+    isOpen: boolean;
+    company: Company | null;
+  }>({
+    isOpen: false,
+    company: null,
+  });
   
   // Estado del modal de certificados
   const [certificateModal, setCertificateModal] = useState<{
@@ -125,10 +158,18 @@ const CompanyList: React.FC = () => {
       setLoading(true);
       setError(null);
       
-      const queryParams = {
+      const queryParams: PaginationQuery = {
         page: params?.page || pagination.currentPage,
         limit: params?.limit || 10,
-        dato: params?.dato !== undefined ? params.dato : searchTerm || undefined
+        dato: params?.dato !== undefined ? params.dato : searchTerm || undefined,
+        expirationStatus:
+          params?.expirationStatus !== undefined
+            ? params.expirationStatus
+            : expirationStatusFilter || undefined,
+        dealerId:
+          params?.dealerId !== undefined
+            ? params.dealerId
+            : dealerFilter || undefined,
       };
 
       // Remover parámetros vacíos o undefined
@@ -163,10 +204,29 @@ const CompanyList: React.FC = () => {
     }
   };
 
+  const loadDealerQuota = async () => {
+    if (!isDealer) return;
+    try {
+      const quota = await companyService.getDealerQuota();
+      setDealerQuota(quota);
+    } catch {
+      // Silencioso si no aplica
+    }
+  };
+
   // Efecto para cargar empresas al montar el componente
   useEffect(() => {
     loadCompanies();
-  }, []);
+    if (isDealer) {
+      loadDealerQuota();
+    }
+    if (isAdmin) {
+      authService
+        .getDealers()
+        .then(setDealers)
+        .catch(() => setDealers([]));
+    }
+  }, [isDealer, isAdmin]);
 
   // Efecto para cerrar dropdown al hacer scroll o presionar Escape
   useEffect(() => {
@@ -194,18 +254,44 @@ const CompanyList: React.FC = () => {
   // Manejar búsqueda
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    await loadCompanies({ page: 1, dato: searchTerm.trim() });
+    await loadCompanies({
+      page: 1,
+      dato: searchTerm.trim(),
+      expirationStatus: expirationStatusFilter,
+      dealerId: dealerFilter,
+    });
   };
 
   // Limpiar filtros
   const handleClearFilters = async () => {
     setSearchTerm('');
-    await loadCompanies({ page: 1, dato: '' });
+    setExpirationStatusFilter('');
+    setDealerFilter('');
+    await loadCompanies({ page: 1, dato: '', expirationStatus: '', dealerId: '' });
   };
 
   // Manejar cambio de página
   const handlePageChange = async (newPage: number) => {
-    await loadCompanies({ page: newPage, dato: searchTerm.trim() });
+    await loadCompanies({
+      page: newPage,
+      dato: searchTerm.trim(),
+      expirationStatus: expirationStatusFilter,
+      dealerId: dealerFilter,
+    });
+  };
+
+  const handleRunBatchExpirationCheck = async () => {
+    try {
+      setCheckingExpirations(true);
+      setError(null);
+      const res = await companyService.runExpirationCheck();
+      setBatchCheckResult(res);
+      await loadCompanies();
+    } catch (err: any) {
+      setError(err.message || 'Error al verificar vencimientos');
+    } finally {
+      setCheckingExpirations(false);
+    }
   };
 
   // Manejar acciones de empresa
@@ -270,6 +356,18 @@ const CompanyList: React.FC = () => {
           loading: false,
           result: null,
           error: null,
+        });
+        break;
+      case 'gestionar-vencimiento':
+        setExpirationModal({
+          isOpen: true,
+          company,
+        });
+        break;
+      case 'enviar-recordatorio':
+        setReminderModal({
+          isOpen: true,
+          company,
         });
         break;
       default:
@@ -662,6 +760,26 @@ const CompanyList: React.FC = () => {
                   <FolderOpen className="h-4 w-4 mr-3 text-orange-500" />
                   Ver Documentos
                 </button>
+
+                {canEditCompany && (
+                  <button
+                    onClick={() => handleAction('gestionar-vencimiento', company)}
+                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-sky-50 hover:text-sky-700 transition-colors"
+                  >
+                    <Calendar className="h-4 w-4 mr-3 text-sky-500" />
+                    Vencimiento Cliente
+                  </button>
+                )}
+
+                {canSendExpirationReminder && (
+                  <button
+                    onClick={() => handleAction('enviar-recordatorio', company)}
+                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition-colors"
+                  >
+                    <Mail className="h-4 w-4 mr-3 text-rose-500" />
+                    Enviar Recordatorio
+                  </button>
+                )}
                 
                 {/* Acciones avanzadas solo para admin */}
                 {canEditCompany && (
@@ -746,26 +864,172 @@ const CompanyList: React.FC = () => {
             Administra y consulta la información de las empresas registradas (10 por página)
           </p>
         </div>
-        {canCreateCompany && (
-          <Button variant="primary" size="md" className="w-full sm:w-auto" onClick={() => navigate('/companies/create')}>
-            <Plus className="h-5 w-5 mr-2" />
-            Nueva Empresa
-          </Button>
-        )}
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          {canRunBatchExpirationCheck && (
+            <Button
+              variant="outline"
+              size="md"
+              onClick={handleRunBatchExpirationCheck}
+              disabled={checkingExpirations}
+              className="w-full sm:w-auto"
+            >
+              <BellRing className="h-4 w-4 mr-2 text-amber-600" />
+              {checkingExpirations ? 'Verificando...' : 'Notificar vencimientos (7 días)'}
+            </Button>
+          )}
+          {canCreateCompany && (
+            <span
+              title={
+                isDealer && dealerQuota && !dealerQuota.canCreateMore
+                  ? 'Has alcanzado el límite máximo de clientes permitidos'
+                  : undefined
+              }
+            >
+              <Button
+                variant="primary"
+                size="md"
+                className="w-full sm:w-auto"
+                disabled={isDealer && dealerQuota !== null && !dealerQuota.canCreateMore}
+                onClick={() => navigate('/companies/create')}
+              >
+                <Plus className="h-5 w-5 mr-2" />
+                Nueva Empresa
+              </Button>
+            </span>
+          )}
+        </div>
       </div>
+
+      {/* Tarjeta de cupo para distribuidor */}
+      {isDealer && dealerQuota && (
+        <div
+          className={`rounded-lg border p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+            !dealerQuota.canCreateMore
+              ? 'bg-red-50 border-red-200'
+              : 'bg-blue-50 border-blue-200'
+          }`}
+        >
+          <div className="flex items-start space-x-3">
+            {!dealerQuota.canCreateMore ? (
+              <AlertTriangle className="h-5 w-5 text-red-600 mt-0.5 flex-shrink-0" />
+            ) : (
+              <Building2 className="h-5 w-5 text-blue-600 mt-0.5 flex-shrink-0" />
+            )}
+            <div>
+              <p className="text-sm font-semibold text-gray-900">
+                Cupo de clientes asignados:{' '}
+                {dealerQuota.maxCompanies !== null
+                  ? `${dealerQuota.assignedCount} de ${dealerQuota.maxCompanies}`
+                  : `${dealerQuota.assignedCount} (Sin límite)`}
+              </p>
+              <p className="text-xs text-gray-600 mt-0.5">
+                {dealerQuota.maxCompanies === null
+                  ? 'Tu cuenta de distribuidor no tiene límite de creación de clientes.'
+                  : dealerQuota.canCreateMore
+                  ? `Puedes dar de alta ${dealerQuota.remainingSlots} cliente(s) adicional(es).`
+                  : 'Has alcanzado el límite máximo de clientes permitidos. Contacta al administrador para ampliarlo.'}
+              </p>
+            </div>
+          </div>
+          {dealerQuota.maxCompanies !== null && dealerQuota.maxCompanies > 0 && (
+            <div className="w-full sm:w-48">
+              <div className="w-full bg-white/80 rounded-full h-2.5 border border-gray-200 overflow-hidden">
+                <div
+                  className={`h-2.5 rounded-full ${
+                    !dealerQuota.canCreateMore ? 'bg-red-500' : 'bg-blue-600'
+                  }`}
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((dealerQuota.assignedCount / dealerQuota.maxCompanies) * 100),
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Resumen de verificación de vencimientos */}
+      {batchCheckResult && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-start justify-between gap-4">
+          <div className="text-sm text-amber-900 space-y-1">
+            <p className="font-semibold">
+              Revisión de vencimientos próximos (7 días) completada
+            </p>
+            <p>
+              Empresas evaluadas: <strong>{batchCheckResult.checked}</strong> | Enviados:{' '}
+              <strong>{batchCheckResult.sent}</strong> | Omitidos:{' '}
+              <strong>{batchCheckResult.skipped}</strong> | Fallidos:{' '}
+              <strong>{batchCheckResult.failed}</strong>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBatchCheckResult(null)}
+            className="text-amber-700 hover:text-amber-900"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Barra de búsqueda */}
       <div className="bg-white rounded-lg shadow-sm p-4 sm:p-6">
         <form onSubmit={handleSearch} className="space-y-4">
-          <div>
-            <Input
-              type="text"
-              label="Buscar"
-              placeholder="NIT, nombre o comodín (ej: EMPRESA*, *SOLTEC*)"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              helperText="Busca por NIT, razón social o nombre de la empresa (soporta comodín *)."
-            />
+          <div className={`grid grid-cols-1 gap-4 ${isAdmin ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
+            <div className="md:col-span-2">
+              <Input
+                type="text"
+                label="Buscar"
+                placeholder="NIT, nombre o comodín (ej: EMPRESA*, *SOLTEC*)"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                helperText="Busca por NIT, razón social o nombre de la empresa (soporta comodín *)."
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Estado vencimiento cliente
+              </label>
+              <select
+                value={expirationStatusFilter}
+                onChange={(e) =>
+                  setExpirationStatusFilter(
+                    e.target.value as PaginationQuery['expirationStatus'],
+                  )
+                }
+                className="w-full px-3 py-2.5 border border-gray-300 rounded-xl bg-white text-sm focus:outline-none focus:border-soltec-primary focus:ring-2 focus:ring-soltec-primary/20"
+              >
+                <option value="">Todos</option>
+                <option value="expiring_soon">Por vencer (≤ 7 días)</option>
+                <option value="expired">Vencidos</option>
+                <option value="valid">Vigentes (&gt; 7 días)</option>
+                <option value="no_date">Sin fecha asignada</option>
+              </select>
+            </div>
+
+            {isAdmin && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Distribuidor
+                </label>
+                <select
+                  value={dealerFilter}
+                  onChange={(e) => setDealerFilter(e.target.value)}
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-xl bg-white text-sm focus:outline-none focus:border-soltec-primary focus:ring-2 focus:ring-soltec-primary/20"
+                >
+                  <option value="">Todos los distribuidores</option>
+                  {dealers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} (@{d.username})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           
           <div className="flex flex-col space-y-2 sm:flex-row sm:space-y-0 sm:space-x-4">
@@ -827,13 +1091,13 @@ const CompanyList: React.FC = () => {
                     <th className="px-3 sm:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase min-w-[100px]">
                       Estado
                     </th>
-                    <th className="px-3 sm:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase min-w-[120px]">
+                    <th className="px-3 sm:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase min-w-[140px]">
                       Certificado
                     </th>
                     <th className="px-3 sm:px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase min-w-[160px]">
-                      Fechas
+                      Venc. Cliente
                     </th>
-                    <th className="px-3 sm:px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase min-w-[100px] sm:min-w-[300px]">
+                    <th className="px-3 sm:px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase min-w-[100px] sm:min-w-[320px]">
                       Acciones
                     </th>
                   </tr>
@@ -852,6 +1116,11 @@ const CompanyList: React.FC = () => {
                           <p className="text-xs sm:text-sm text-gray-600">
                             {company.merchantRegistration}
                           </p>
+                          {isAdmin && company.soltecUserName && (
+                            <span className="inline-flex items-center mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700">
+                              Dist: {company.soltecUserName}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="px-3 sm:px-4 py-3">
@@ -877,28 +1146,61 @@ const CompanyList: React.FC = () => {
                       </td>
                       <td className="px-3 sm:px-4 py-3">
                         {company.certificateExpirationDate ? (
-                          <div className="text-xs sm:text-sm">
-                            <p className="text-gray-900">
-                              {formatDate(company.certificateExpirationDate)}
-                            </p>
-                            <p className="text-xs text-gray-500">
-                              Vencimiento
-                            </p>
-                          </div>
+                          (() => {
+                            const certStatus = getExpirationStatus(
+                              company.certificateExpirationDate,
+                            );
+                            return (
+                              <div className="text-xs sm:text-sm space-y-1">
+                                <p className="text-gray-900 font-medium">
+                                  {formatYmdDisplay(company.certificateExpirationDate)}
+                                </p>
+                                <span
+                                  className={`inline-flex px-2 py-0.5 text-[11px] font-medium rounded-full ${certStatus.badgeClassName}`}
+                                >
+                                  {certStatus.badgeText}
+                                </span>
+                                {company.certificateExpirationNotifiedAt && (
+                                  <p className="text-[11px] text-gray-400">
+                                    Avisado: {formatDate(company.certificateExpirationNotifiedAt)}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })()
                         ) : (
                           <span className="text-xs sm:text-sm text-gray-400">Sin certificado</span>
                         )}
                       </td>
                       <td className="px-3 sm:px-4 py-3">
-                        <div className="text-xs text-gray-600 space-y-1">
-                          <div className="flex items-start">
-                            <Calendar className="h-3 w-3 mr-1 flex-shrink-0 mt-0.5" />
-                            <div>
-                              <p>Creado: {formatDate(company.createdAt)}</p>
-                              <p>Actualizado: {formatDate(company.updatedAt)}</p>
+                        {(() => {
+                          const clientStatus = getExpirationStatus(
+                            company.expirationDate,
+                            'Sin fecha',
+                          );
+                          return (
+                            <div className="text-xs space-y-1">
+                              {company.expirationDate ? (
+                                <p className="text-sm text-gray-900 font-medium">
+                                  {formatYmdDisplay(company.expirationDate)}
+                                </p>
+                              ) : null}
+                              <span
+                                className={`inline-flex px-2 py-0.5 text-[11px] font-medium rounded-full ${clientStatus.badgeClassName}`}
+                              >
+                                {clientStatus.badgeText}
+                              </span>
+                              {company.clientExpirationNotifiedAt && (
+                                <p className="text-[11px] text-gray-400">
+                                  Avisado: {formatDate(company.clientExpirationNotifiedAt)}
+                                </p>
+                              )}
+                              <p className="text-[11px] text-gray-400">
+                                Creado: {formatDate(company.createdAt)}
+                              </p>
                             </div>
-                          </div>
-                        </div>
+                          );
+                        })()}
                       </td>
                       <td className="px-3 sm:px-4 py-3">
                         {/* Dropdown para móviles */}
@@ -1015,6 +1317,34 @@ const CompanyList: React.FC = () => {
                               Hab. Nómina
                             </Button>
                           </span>
+
+                          {canEditCompany && (
+                            <span title="Asignar fecha de vencimiento del cliente">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleAction('gestionar-vencimiento', company)}
+                                className="text-xs px-2 py-1 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-200"
+                              >
+                                <Calendar className="h-3 w-3 mr-1" />
+                                Venc.
+                              </Button>
+                            </span>
+                          )}
+
+                          {canSendExpirationReminder && (
+                            <span title="Enviar recordatorio de vencimiento por correo">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleAction('enviar-recordatorio', company)}
+                                className="text-xs px-2 py-1 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200"
+                              >
+                                <Mail className="h-3 w-3 mr-1" />
+                                Aviso
+                              </Button>
+                            </span>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1107,6 +1437,33 @@ const CompanyList: React.FC = () => {
         onClose={handleSoftwareModalClose}
         company={softwareModal.company}
         onSuccess={handleSoftwareSuccess}
+      />
+
+      {/* Modal de Vencimiento y Asignación */}
+      <CompanyExpirationModal
+        isOpen={expirationModal.isOpen}
+        onClose={() => setExpirationModal({ isOpen: false, company: null })}
+        company={expirationModal.company}
+        isAdmin={isAdmin}
+        dealers={dealers}
+        onSuccess={(updatedCompany) => {
+          setCompanies((prev) =>
+            prev.map((c) => (c.id === updatedCompany.id ? updatedCompany : c)),
+          );
+          if (isAdmin) {
+            authService.getDealers().then(setDealers).catch(() => {});
+          }
+        }}
+      />
+
+      {/* Modal de Recordatorio por Correo */}
+      <SendReminderModal
+        isOpen={reminderModal.isOpen}
+        onClose={() => setReminderModal({ isOpen: false, company: null })}
+        company={reminderModal.company}
+        onSuccess={() => {
+          loadCompanies();
+        }}
       />
 
       {/* Input file oculto global */}

@@ -1,13 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { User, Lock, UserCircle } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { UserRole } from '../services/authService';
+import { companyService } from '../services/companyService';
+import { DealerQuota } from '../types/company';
 import Button from './Button';
 import ChangePasswordModal from './ChangePasswordModal';
 
 const UserProfile: React.FC = () => {
   const { user } = useAuth();
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
+  const [dealerQuota, setDealerQuota] = useState<DealerQuota | null>(null);
+
+  useEffect(() => {
+    if (user?.role === UserRole.DEALER) {
+      companyService
+        .getDealerQuota()
+        .then(setDealerQuota)
+        .catch(() => setDealerQuota(null));
+    }
+  }, [user?.id, user?.role]);
 
   const getRoleBadgeColor = (role: UserRole) => {
     switch (role) {
@@ -146,6 +158,31 @@ const UserProfile: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            {user.role === UserRole.DEALER && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Cupo de Clientes
+                </label>
+                <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                  {(() => {
+                    const assigned =
+                      dealerQuota?.assignedCount ?? user.assigned_companies_count ?? 0;
+                    const max =
+                      dealerQuota?.maxCompanies !== undefined
+                        ? dealerQuota.maxCompanies
+                        : user.max_companies ?? null;
+                    return (
+                      <p className="text-gray-900 font-medium">
+                        {max !== null && max !== undefined
+                          ? `${assigned} de ${max} clientes registrados`
+                          : `${assigned} clientes registrados (Sin límite)`}
+                      </p>
+                    );
+                  })()}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Información de Empresa (si existe) */}

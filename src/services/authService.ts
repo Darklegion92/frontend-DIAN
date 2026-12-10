@@ -77,6 +77,8 @@ export interface User {
   last_name_person_responsible?: string;
   job_title_person_responsible?: string;
   organization_department_person_responsible?: string;
+  max_companies?: number | null;
+  assigned_companies_count?: number;
 }
 
 export interface CreateUserData {
@@ -91,6 +93,7 @@ export interface CreateUserData {
   last_name_person_responsible?: string;
   job_title_person_responsible?: string;
   organization_department_person_responsible?: string;
+  max_companies?: number | null;
 }
 
 export interface UpdateUserData {
@@ -105,6 +108,7 @@ export interface UpdateUserData {
   last_name_person_responsible?: string;
   job_title_person_responsible?: string;
   organization_department_person_responsible?: string;
+  max_companies?: number | null;
 }
 
 export interface PaginationQuery {
@@ -274,6 +278,24 @@ class AuthService {
       return response.data.data;
     } catch (error: any) {
       throw new Error(error.response?.data?.message || 'Error al actualizar usuario');
+    }
+  }
+
+  /**
+   * Obtener lista de distribuidores (Solo ADMIN)
+   */
+  async getDealers(): Promise<User[]> {
+    try {
+      const response = await apiClient.get('/users/dealers');
+      if (Array.isArray(response.data)) {
+        return response.data;
+      }
+      if (Array.isArray(response.data?.data)) {
+        return response.data.data;
+      }
+      return [];
+    } catch (error: any) {
+      throw new Error(error.response?.data?.message || 'Error al obtener distribuidores');
     }
   }
 }

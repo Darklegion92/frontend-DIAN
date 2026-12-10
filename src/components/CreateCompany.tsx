@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Building2, Save, ArrowLeft, AlertCircle, Copy, Check, Lock } from 'lucide-react';
+import { Building2, Save, ArrowLeft, AlertCircle, Copy, Check, Lock, AlertTriangle } from 'lucide-react';
 import Button from './Button';
 import Input from './Input';
 import LoadingSpinner from './LoadingSpinner';
 import MunicipalitySearchSelector from './MunicipalitySearchSelector';
 import { companyService } from '../services/companyService';
 import { catalogService, CatalogOption } from '../services/catalogService';
+import { authService, User } from '../services/authService';
+import { DealerQuota } from '../types/company';
+import { extractYmd } from '../utils/expirationUtils';
 import { usePermissions } from '../hooks/usePermissions';
 import Tabs from './Tabs';
 
@@ -40,6 +43,9 @@ interface CreateCompanyForm {
   // Campos de token
   tokenPassword: string | null;
   tokenEmpresa: string | null;
+  // Gestión comercial / vencimiento
+  expiration_date: string;
+  soltec_user_id: string;
 }
 
 const TABS = [
@@ -58,6 +64,8 @@ const FIELD_TO_TAB_MAP: Record<keyof CreateCompanyForm, string> = {
   business_name: 'basic',
   tokenPassword: 'basic',
   tokenEmpresa: 'basic',
+  expiration_date: 'basic',
+  soltec_user_id: 'basic',
   
   // Pestaña tributaria
   type_document_identification_id: 'tax',
@@ -153,7 +161,7 @@ const CreateCompany: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEditing = !!id;
-  const { canCreateCompany, canEditCompany } = usePermissions();
+  const { canCreateCompany, canEditCompany, isAdmin, isDealer } = usePermissions();
 
   useEffect(() => {
     // Si no tiene permisos para crear empresa y está intentando crear una
@@ -167,8 +175,11 @@ const CreateCompany: React.FC = () => {
   const [loadingCatalogs, setLoadingCatalogs] = useState(true);
   const [loadingCompany, setLoadingCompany] = useState(isEditing);
   const [error, setError] = useState<string | null>(null);
+  const [dealers, setDealers] = useState<User[]>([]);
+  const [dealerQuota, setDealerQuota] = useState<DealerQuota | null>(null);
   const isReadOnly = isEditing && !canEditCompany;
-  const isFormDisabled = loading || isReadOnly;
+  const isQuotaBlocked = !isEditing && isDealer && dealerQuota !== null && !dealerQuota.canCreateMore;
+  const isFormDisabled = loading || isReadOnly || isQuotaBlocked;
   const [formData, setFormData] = useState<CreateCompanyForm>({
     nit: '',
     digito: '',
@@ -199,6 +210,9 @@ const CreateCompany: React.FC = () => {
     // Inicializar campos de token
     tokenPassword: null,
     tokenEmpresa: null,
+    // Gestión comercial / vencimiento
+    expiration_date: '',
+    soltec_user_id: '',
   });
 
   // Estados para los catálogos
@@ -232,6 +246,21 @@ const CreateCompany: React.FC = () => {
 
     loadCatalogs();
   }, []);
+
+  useEffect(() => {
+    if (isAdmin) {
+      authService
+        .getDealers()
+        .then(setDealers)
+        .catch(() => setDealers([]));
+    }
+    if (isDealer && !isEditing) {
+      companyService
+        .getDealerQuota()
+        .then(setDealerQuota)
+        .catch(() => setDealerQuota(null));
+    }
+  }, [isAdmin, isDealer, isEditing]);
 
   // Cargar datos de la empresa si estamos editando
   useEffect(() => {
@@ -273,6 +302,9 @@ const CreateCompany: React.FC = () => {
           // Datos de token
           tokenPassword: company.tokenPassword || null,
           tokenEmpresa: company.tokenEmpresa || null,
+          // Gestión comercial / vencimiento
+          expiration_date: extractYmd(company.expirationDate) || '',
+          soltec_user_id: company.soltecUserId || '',
         };
         
         setFormData(newFormData);
@@ -333,6 +365,8 @@ const CreateCompany: React.FC = () => {
         'mail_encryption',
         'mail_from_address',
         'mail_from_name',
+        'expiration_date',
+        'soltec_user_id',
       ];
 
       const requiredFields = (Object.keys(formData) as (keyof CreateCompanyForm)[]).filter(
@@ -353,10 +387,34 @@ const CreateCompany: React.FC = () => {
       }
 
       // Crear una copia de los datos del formulario excluyendo los campos de token
-      const { tokenPassword, tokenEmpresa, ...dataToSend } = formData;
+      const {
+        tokenPassword,
+        tokenEmpresa,
+        expiration_date,
+        soltec_user_id,
+        ...restFormData
+      } = formData;
+
+      const dataToSend: Record<string, any> = {
+        ...restFormData,
+      };
+
+      if (expiration_date.trim()) {
+        dataToSend.expiration_date = expiration_date.trim();
+      } else if (isEditing) {
+        dataToSend.expiration_date = null;
+      }
+
+      if (isAdmin) {
+        if (soltec_user_id.trim()) {
+          dataToSend.soltec_user_id = soltec_user_id.trim();
+        } else if (isEditing) {
+          dataToSend.soltec_user_id = null;
+        }
+      }
 
       // Usar el método correcto según el modo
-      await companyService.createCompany(dataToSend as any);
+      await companyService.createCompany(dataToSend);
       
       // Redirigir a la lista con mensaje de éxito
       navigate('/companies', { 
@@ -432,6 +490,49 @@ const CreateCompany: React.FC = () => {
             disabled={isFormDisabled}
           />
         </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Fecha de Vencimiento del Cliente (Opcional)
+          </label>
+          <input
+            type="date"
+            name="expiration_date"
+            value={formData.expiration_date}
+            onChange={handleInputChange}
+            disabled={isFormDisabled}
+            className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-soltec-primary focus:border-soltec-primary sm:text-sm"
+          />
+          <p className="mt-1 text-xs text-gray-500">
+            Se enviará un aviso por correo 7 días antes de vencer.
+          </p>
+        </div>
+
+        {isAdmin && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Distribuidor Asignado (Opcional)
+            </label>
+            <select
+              name="soltec_user_id"
+              value={formData.soltec_user_id}
+              onChange={handleInputChange}
+              disabled={isFormDisabled}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-soltec-primary focus:border-soltec-primary sm:text-sm"
+            >
+              <option value="">Sin distribuidor asignado (Propio)</option>
+              {dealers.map((dealer) => (
+                <option key={dealer.id} value={dealer.id}>
+                  {dealer.name} (@{dealer.username})
+                  {dealer.max_companies !== null &&
+                  dealer.max_companies !== undefined
+                    ? ` [${dealer.assigned_companies_count ?? 0}/${dealer.max_companies}]`
+                    : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -775,7 +876,19 @@ const CreateCompany: React.FC = () => {
         </div>
       </div>
 
-      {/* Aviso de Solo Lectura para Distribuidor */}
+      {/* Aviso de Cupo Alcanzado para Distribuidor */}
+      {isQuotaBlocked && dealerQuota && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+          <div className="flex items-center">
+            <AlertTriangle className="h-5 w-5 text-red-600 mr-2 flex-shrink-0" />
+            <p className="text-red-800 text-sm sm:text-base font-medium">
+              Has alcanzado el límite máximo de clientes permitidos ({dealerQuota.assignedCount}/{dealerQuota.maxCompanies}). Contacta al administrador para ampliar tu cupo antes de crear una nueva empresa.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Aviso de Solo Lectura */}
       {isReadOnly && (
         <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
           <div className="flex items-center">

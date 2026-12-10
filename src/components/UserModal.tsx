@@ -31,6 +31,7 @@ const UserModal: React.FC<UserModalProps> = ({
     last_name_person_responsible: '',
     job_title_person_responsible: '',
     organization_department_person_responsible: '',
+    max_companies: '',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -52,6 +53,10 @@ const UserModal: React.FC<UserModalProps> = ({
         last_name_person_responsible: user.last_name_person_responsible || '',
         job_title_person_responsible: user.job_title_person_responsible || '',
         organization_department_person_responsible: user.organization_department_person_responsible || '',
+        max_companies:
+          user.max_companies !== undefined && user.max_companies !== null
+            ? String(user.max_companies)
+            : '',
       });
     } else {
       // Modo creación - reset del formulario
@@ -67,6 +72,7 @@ const UserModal: React.FC<UserModalProps> = ({
         last_name_person_responsible: '',
         job_title_person_responsible: '',
         organization_department_person_responsible: '',
+        max_companies: '',
       });
     }
     setError(null);
@@ -93,6 +99,15 @@ const UserModal: React.FC<UserModalProps> = ({
         throw new Error('La contraseña es requerida para nuevos usuarios');
       }
 
+      let parsedMaxCompanies: number | null = null;
+      if (formData.role === UserRole.DEALER && formData.max_companies.trim() !== '') {
+        const numericVal = Number(formData.max_companies);
+        if (!Number.isInteger(numericVal) || numericVal < 0) {
+          throw new Error('El límite máximo de clientes debe ser un número entero mayor o igual a 0');
+        }
+        parsedMaxCompanies = numericVal;
+      }
+
       // Preparar datos para envío
       const userData: CreateUserData | UpdateUserData = {
         username: formData.username.trim(),
@@ -105,6 +120,7 @@ const UserModal: React.FC<UserModalProps> = ({
         last_name_person_responsible: formData.last_name_person_responsible.trim() || undefined,
         job_title_person_responsible: formData.job_title_person_responsible.trim() || undefined,
         organization_department_person_responsible: formData.organization_department_person_responsible.trim() || undefined,
+        max_companies: formData.role === UserRole.DEALER ? parsedMaxCompanies : null,
       };
 
       // Solo incluir contraseña si se proporcionó
@@ -267,10 +283,23 @@ const UserModal: React.FC<UserModalProps> = ({
                     </select>
                     <p className="mt-1 text-xs text-gray-500">
                       {formData.role === UserRole.ADMIN && 'Acceso completo al sistema'}
-                      {formData.role === UserRole.DEALER && 'Acceso para distribuidores'}
+                      {formData.role === UserRole.DEALER && 'Acceso para distribuidores (solo clientes propios o asignados)'}
                       {formData.role === UserRole.USER && 'Acceso básico de usuario'}
                     </p>
                   </div>
+                  {formData.role === UserRole.DEALER && (
+                    <div>
+                      <Input
+                        label="Límite máximo de clientes (empresas)"
+                        type="number"
+                        value={formData.max_companies}
+                        onChange={(e) => handleChange('max_companies', e.target.value)}
+                        placeholder="Sin límite (ilimitado)"
+                        helperText="Cantidad máxima de clientes que este distribuidor puede dar de alta. Déjelo vacío para permitir ilimitados."
+                        {...{ min: 0, step: 1 }}
+                      />
+                    </div>
+                  )}
                 </>
               )}
               {activeTab === 1 && (

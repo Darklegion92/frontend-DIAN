@@ -43,6 +43,11 @@ export interface Company {
   mailFromName?: string;
   tokenPassword?: string | null;
   tokenEmpresa?: string | null;
+  expirationDate?: string | null;
+  clientExpirationNotifiedAt?: string | null;
+  certificateExpirationNotifiedAt?: string | null;
+  soltecUserName?: string | null;
+  soltecUserEmail?: string | null;
 }
 
 export interface PaginationMeta {
@@ -63,4 +68,50 @@ export interface PaginationQuery {
   page?: number;
   limit?: number;
   dato?: string;
-} 
+  expirationStatus?: 'expiring_soon' | 'expired' | 'valid' | 'no_date' | '';
+  dealerId?: string;
+}
+
+export interface DealerQuota {
+  assignedCount: number;
+  maxCompanies: number | null;
+  remainingSlots: number | null;
+  canCreateMore: boolean;
+}
+
+export type ExpirationReminderType = 'CLIENT' | 'CERTIFICATE' | 'BOTH';
+
+export interface SendExpirationReminderPayload {
+  type: ExpirationReminderType;
+  recipientEmail?: string;
+  ccEmail?: string;
+  includeDealerCopy?: boolean;
+  customMessage?: string;
+}
+
+export interface SendExpirationReminderResponse {
+  success: boolean;
+  message: string;
+  sentTo: string;
+  cc: string | null;
+  type: ExpirationReminderType;
+  sentAt: string;
+}
+
+export interface BatchExpirationCheckDetail {
+  companyId: number;
+  nit: string;
+  companyName: string;
+  status: 'sent' | 'skipped' | 'failed';
+  reasons: string[];
+  recipient?: string;
+  error?: string;
+}
+
+export interface BatchExpirationCheckResult {
+  checked: number;
+  sent: number;
+  skipped: number;
+  failed: number;
+  details: BatchExpirationCheckDetail[];
+}

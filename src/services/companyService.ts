@@ -1,5 +1,13 @@
 import axios from 'axios';
-import { Company, PaginatedResponse, PaginationQuery } from '../types/company';
+import {
+  BatchExpirationCheckResult,
+  Company,
+  DealerQuota,
+  PaginatedResponse,
+  PaginationQuery,
+  SendExpirationReminderPayload,
+  SendExpirationReminderResponse,
+} from '../types/company';
 
 // Configuración base de la API
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
@@ -194,6 +202,89 @@ class CompanyService {
       }
       // Para otros errores, también retornar null
       return null;
+    }
+  }
+
+  /**
+   * Obtener cupo de clientes del distribuidor actual
+   */
+  async getDealerQuota(): Promise<DealerQuota> {
+    try {
+      const response = await apiClient.get('/companies/dealer-quota');
+      if (response.data?.data) {
+        return response.data.data;
+      }
+      return response.data;
+    } catch (error: any) {
+      throw new Error(
+        error.response?.data?.message || 'Error al obtener el cupo de clientes.',
+      );
+    }
+  }
+
+  /**
+   * Actualizar fecha de vencimiento del cliente y/o distribuidor asignado
+   */
+  async updateCompanyManagement(
+    companyId: number,
+    payload: { expiration_date?: string | null; soltec_user_id?: string | null },
+  ): Promise<Company> {
+    try {
+      const response = await apiClient.patch(
+        `/companies/${companyId}/management`,
+        payload,
+      );
+      if (response.data?.data) {
+        return response.data.data;
+      }
+      return response.data;
+    } catch (error: any) {
+      const msg = error.response?.data?.message;
+      throw new Error(
+        Array.isArray(msg) ? msg.join(', ') : msg || 'Error al actualizar la gestión del cliente.',
+      );
+    }
+  }
+
+  /**
+   * Enviar recordatorio de vencimiento (cliente y/o certificado) por correo
+   */
+  async sendExpirationReminder(
+    companyId: number,
+    payload: SendExpirationReminderPayload,
+  ): Promise<SendExpirationReminderResponse> {
+    try {
+      const response = await apiClient.post(
+        `/companies/${companyId}/send-expiration-reminder`,
+        payload,
+      );
+      if (response.data?.data) {
+        return response.data.data;
+      }
+      return response.data;
+    } catch (error: any) {
+      const msg = error.response?.data?.message;
+      throw new Error(
+        Array.isArray(msg) ? msg.join(', ') : msg || 'Error al enviar el recordatorio por correo.',
+      );
+    }
+  }
+
+  /**
+   * Ejecutar revisión y envío automático de recordatorios próximos a vencer (7 días)
+   */
+  async runExpirationCheck(): Promise<BatchExpirationCheckResult> {
+    try {
+      const response = await apiClient.post('/companies/notifications/check-expirations');
+      if (response.data?.data) {
+        return response.data.data;
+      }
+      return response.data;
+    } catch (error: any) {
+      const msg = error.response?.data?.message;
+      throw new Error(
+        Array.isArray(msg) ? msg.join(', ') : msg || 'Error al ejecutar la verificación de vencimientos.',
+      );
     }
   }
 }
