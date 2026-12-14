@@ -33,6 +33,7 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
   const [savingBranch, setSavingBranch] = useState(false);
 
   const [resultEmails, setResultEmails] = useState('');
+  const [companyCode, setCompanyCode] = useState('');
   const [amountTolerance, setAmountTolerance] = useState<number>(1.0);
   const [autoApplyEvents, setAutoApplyEvents] = useState(true);
   const [isActive, setIsActive] = useState(true);
@@ -57,12 +58,14 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
       ]);
       if (configData) {
         setResultEmails(configData.resultEmails || '');
+        setCompanyCode(configData.companyCode || '');
         setAmountTolerance(Number(configData.amountTolerance ?? 1.0));
         setAutoApplyEvents(Boolean(configData.autoApplyEvents));
         setIsActive(Boolean(configData.isActive));
         setHasSavedConfig(true);
         setConfigDirty(false);
       } else {
+        setCompanyCode('');
         setHasSavedConfig(false);
         setConfigDirty(false);
         if (defaultEmail) {
@@ -94,6 +97,7 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
     try {
       await radianAutomationService.upsertRadianConfig(companyId, {
         resultEmails,
+        companyCode: companyCode.trim(),
         amountTolerance: Number(amountTolerance),
         autoApplyEvents,
         isActive,
@@ -260,7 +264,7 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
         )}
 
         <form onSubmit={handleSaveConfig} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Correos Destino de Resultados *
@@ -278,6 +282,26 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
               />
               <p className="text-xs text-gray-500 mt-1">
                 Separe múltiples correos con coma (,). Aquí llegará el resumen y el Excel detallado.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Código Empresa SysPlus
+              </label>
+              <input
+                type="text"
+                value={companyCode}
+                onChange={(e) => {
+                  setCompanyCode(e.target.value);
+                  setConfigDirty(true);
+                }}
+                placeholder="Ej. 001"
+                maxLength={50}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                Reemplaza la carpeta de empresa en la ruta Firebird (ej. C:/sysplus/datos/001/SYSPLUS.FDB).
               </p>
             </div>
 
