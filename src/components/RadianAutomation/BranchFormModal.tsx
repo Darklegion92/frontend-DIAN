@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import Button from '../Button';
 import {
   BranchAuthType,
@@ -16,6 +16,19 @@ interface BranchFormModalProps {
   onSave: (payload: SaveBranchPayload) => Promise<void>;
 }
 
+const parseCompanyCodesList = (raw?: string | null, list?: string[]): string[] => {
+  const source = list && list.length > 0 ? list : (raw || '').split(/[,;\s]+/);
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const item of source) {
+    const trimmed = (item || '').trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    normalized.push(trimmed);
+  }
+  return normalized;
+};
+
 const BranchFormModal: React.FC<BranchFormModalProps> = ({
   isOpen,
   branch,
@@ -26,7 +39,8 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
   const [connectionMode, setConnectionMode] = useState<BranchConnectionMode>('TUNNEL');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [companyCode, setCompanyCode] = useState('');
+  const [companyCodes, setCompanyCodes] = useState<string[]>([]);
+  const [companyCodeInput, setCompanyCodeInput] = useState('');
   const [serviceUrl, setServiceUrl] = useState('');
   const [authType, setAuthType] = useState<BranchAuthType>('LOGIN_TOKEN');
   const [authLoginUrl, setAuthLoginUrl] = useState('');
@@ -45,7 +59,8 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
         setConnectionMode(branch.connectionMode || 'HTTP');
         setName(branch.name || '');
         setCode(branch.code || '');
-        setCompanyCode(branch.companyCode || '');
+        setCompanyCodes(parseCompanyCodesList(branch.companyCode, branch.companyCodes));
+        setCompanyCodeInput('');
         setServiceUrl(branch.serviceUrl || '');
         setAuthType(branch.authType || 'LOGIN_TOKEN');
         setAuthLoginUrl(branch.authLoginUrl || '');
@@ -59,7 +74,8 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
         setConnectionMode('TUNNEL');
         setName('');
         setCode('');
-        setCompanyCode('');
+        setCompanyCodes([]);
+        setCompanyCodeInput('');
         setServiceUrl('');
         setAuthType('LOGIN_TOKEN');
         setAuthLoginUrl('');
@@ -75,6 +91,29 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
 
   if (!isOpen) return null;
 
+  const mergeTypedCompanyCodes = (existing: string[], typed: string): string[] => {
+    return parseCompanyCodesList(undefined, [...existing, ...typed.split(/[,;\s]+/)]);
+  };
+
+  const handleAddCompanyCode = () => {
+    if (!companyCodeInput.trim()) return;
+    const next = mergeTypedCompanyCodes(companyCodes, companyCodeInput);
+    const invalid = next.find((c) => !/^[A-Za-z0-9_-]{1,50}$/.test(c));
+    if (invalid) {
+      setError(
+        `Código de empresa SysPlus inválido ("${invalid}"). Use solo letras, números, guiones o guion bajo.`,
+      );
+      return;
+    }
+    setError(null);
+    setCompanyCodes(next);
+    setCompanyCodeInput('');
+  };
+
+  const handleRemoveCompanyCode = (targetCode: string) => {
+    setCompanyCodes((prev) => prev.filter((c) => c !== targetCode));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -84,12 +123,23 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
       return;
     }
 
+    const mergedCompanyCodes = mergeTypedCompanyCodes(companyCodes, companyCodeInput);
+    const invalidCode = mergedCompanyCodes.find((c) => !/^[A-Za-z0-9_-]{1,50}$/.test(c));
+    if (invalidCode) {
+      setError(
+        `Código de empresa SysPlus inválido ("${invalidCode}"). Use solo letras, números, guiones o guion bajo.`,
+      );
+      return;
+    }
+    const serializedCompanyCodes = mergedCompanyCodes.join(',');
+
     if (connectionMode === 'TUNNEL') {
       const payload: SaveBranchPayload = {
         connectionMode: 'TUNNEL',
         name: name.trim(),
         code: code.trim() || undefined,
-        companyCode: companyCode.trim(),
+        companyCode: serializedCompanyCodes,
+        companyCodes: mergedCompanyCodes,
         isActive,
       };
       try {
@@ -142,7 +192,8 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
       connectionMode: 'HTTP',
       name: name.trim(),
       code: code.trim() || undefined,
-      companyCode: companyCode.trim(),
+      companyCode: serializedCompanyCodes,
+      companyCodes: mergedCompanyCodes,
       serviceUrl: serviceUrl.trim(),
       authType,
       authLoginUrl: authType === 'LOGIN_TOKEN' ? authLoginUrl.trim() : undefined,
@@ -215,18 +266,50 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Código Empresa SysPlus (opcional)
+              Empresas SysPlus en este servidor (opcional)
             </label>
-            <input
-              type="text"
-              value={companyCode}
-              onChange={(e) => setCompanyCode(e.target.value)}
-              placeholder="Ej. 001"
-              maxLength={50}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
-            />
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={companyCodeInput}
+                onChange={(e) => setCompanyCodeInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCompanyCode();
+                  }
+                }}
+                placeholder="Ej. 001 (o varios separados por coma: 001, 002)"
+                maxLength={100}
+                className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
+              />
+              <Button type="button" variant="outline" onClick={handleAddCompanyCode}>
+                <Plus className="h-4 w-4 mr-1" />
+                Agregar
+              </Button>
+            </div>
+            {companyCodes.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {companyCodes.map((c) => (
+                  <span
+                    key={c}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200"
+                  >
+                    {c}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveCompanyCode(c)}
+                      className="text-amber-600 hover:text-amber-900"
+                      title={`Quitar empresa ${c}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
             <p className="text-xs text-gray-500 mt-1">
-              Reemplaza la carpeta de empresa en la ruta Firebird de esta sucursal (ej. C:/sysplus/datos/001/SYSPLUS.FDB).
+              Si este cliente atiende varias empresas en SysPlus, agrégalas aquí (ej. 001, 002). En cada proceso RADIAN se consultarán todas automáticamente.
             </p>
           </div>
 

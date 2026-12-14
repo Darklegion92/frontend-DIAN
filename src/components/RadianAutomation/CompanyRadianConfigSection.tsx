@@ -488,10 +488,25 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
                         {branch.code && (
                           <p className="text-xs text-gray-500">Código: {branch.code}</p>
                         )}
-                        {branch.companyCode && (
-                          <p className="text-xs text-gray-500">
-                            Empresa SysPlus: {branch.companyCode}
-                          </p>
+                        {((branch.companyCodes && branch.companyCodes.length > 0) ||
+                          branch.companyCode) && (
+                          <div className="flex flex-wrap items-center gap-1 mt-1">
+                            <span className="text-xs text-gray-500">Empresas SysPlus:</span>
+                            {(branch.companyCodes && branch.companyCodes.length > 0
+                              ? branch.companyCodes
+                              : (branch.companyCode || '')
+                                  .split(',')
+                                  .map((c) => c.trim())
+                                  .filter(Boolean)
+                            ).map((c) => (
+                              <span
+                                key={c}
+                                className="inline-flex px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-xs font-medium"
+                              >
+                                {c}
+                              </span>
+                            ))}
+                          </div>
                         )}
                       </td>
                       <td className="px-4 py-3 text-gray-700 break-all max-w-xs">

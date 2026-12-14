@@ -75,6 +75,7 @@ export interface CompanyBranch {
   name: string;
   code: string | null;
   companyCode?: string | null;
+  companyCodes?: string[];
   serviceUrl: string;
   authType: BranchAuthType;
   authLoginUrl: string | null;
@@ -96,6 +97,7 @@ export interface SaveBranchPayload {
   name: string;
   code?: string;
   companyCode?: string;
+  companyCodes?: string[];
   serviceUrl?: string;
   authType?: BranchAuthType;
   authLoginUrl?: string;
@@ -116,12 +118,19 @@ export interface BranchTestConnectionResult {
   branchCode?: string;
   branchName?: string;
   latencyMs: number;
+  companyResults?: Array<{
+    companyCode: string;
+    success: boolean;
+    message: string;
+    latencyMs: number;
+  }>;
 }
 
 export interface BranchSyncSummaryItem {
   branchId: number;
   branchName: string;
   branchCode: string | null;
+  companyCode?: string | null;
   success: boolean;
   documentsCount: number;
   errorMessage?: string;
