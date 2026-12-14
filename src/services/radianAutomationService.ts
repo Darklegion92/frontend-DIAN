@@ -7,6 +7,7 @@ import {
   PaginatedResult,
   RadianAutomationBatch,
   RadianReviewItem,
+  RotateTunnelTokenResponse,
   SaveBranchPayload,
   UpsertCompanyRadianConfigPayload,
 } from '../types/radianAutomation';
@@ -62,6 +63,16 @@ export const radianAutomationService = {
       `/companies/${companyId}/branches/${branchId}/test-connection`,
     );
     return res.data;
+  },
+
+  async rotateBranchTunnelToken(
+    companyId: number,
+    branchId: number,
+  ): Promise<RotateTunnelTokenResponse> {
+    const res = await api.post(
+      `/companies/${companyId}/branches/${branchId}/rotate-tunnel-token`,
+    );
+    return res.data?.data;
   },
 
   async uploadExcelBatch(params: {

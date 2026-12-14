@@ -2,12 +2,18 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
   Edit2,
+  KeyRound,
   Mail,
   Plus,
   PlugZap,
+  RefreshCw,
   Save,
   Trash2,
+  Wifi,
+  WifiOff,
+  X,
   XCircle,
 } from 'lucide-react';
 import Button from '../Button';
@@ -40,9 +46,17 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
   const [configDirty, setConfigDirty] = useState(false);
 
   const [branches, setBranches] = useState<CompanyBranch[]>([]);
+  const [refreshingBranches, setRefreshingBranches] = useState(false);
   const [branchModalOpen, setBranchModalOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState<CompanyBranch | null>(null);
   const [testingBranchId, setTestingBranchId] = useState<number | null>(null);
+  const [rotatingBranchId, setRotatingBranchId] = useState<number | null>(null);
+  const [tunnelCredentialsModal, setTunnelCredentialsModal] = useState<{
+    branchName: string;
+    tunnelToken: string;
+    tunnelWsUrl: string;
+  } | null>(null);
+  const [copiedField, setCopiedField] = useState<'url' | 'token' | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -120,8 +134,9 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
   const handleSaveBranch = async (payload: SaveBranchPayload) => {
     setSavingBranch(true);
     try {
+      let savedBranch: CompanyBranch;
       if (editingBranch) {
-        await radianAutomationService.updateBranch(
+        savedBranch = await radianAutomationService.updateBranch(
           companyId,
           editingBranch.id,
           payload,
@@ -131,7 +146,7 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
           text: `Sucursal "${payload.name}" actualizada correctamente.`,
         });
       } else {
-        await radianAutomationService.createBranch(companyId, payload);
+        savedBranch = await radianAutomationService.createBranch(companyId, payload);
         setFeedback({
           type: 'success',
           text: `Sucursal "${payload.name}" creada correctamente.`,
@@ -139,10 +154,80 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
       }
       setBranchModalOpen(false);
       setEditingBranch(null);
+      if (savedBranch?.tunnelToken) {
+        setTunnelCredentialsModal({
+          branchName: savedBranch.name,
+          tunnelToken: savedBranch.tunnelToken,
+          tunnelWsUrl:
+            savedBranch.tunnelWsUrl ||
+            'wss://new-api.tecnologiaydesarrollo.net/api/radian-tunnel',
+        });
+      }
       const updated = await radianAutomationService.getBranches(companyId);
       setBranches(updated);
     } finally {
       setSavingBranch(false);
+    }
+  };
+
+  const handleRefreshBranches = async () => {
+    setRefreshingBranches(true);
+    try {
+      const updated = await radianAutomationService.getBranches(companyId);
+      setBranches(updated);
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        text: err?.response?.data?.message || err?.message || 'Error actualizando sucursales',
+      });
+    } finally {
+      setRefreshingBranches(false);
+    }
+  };
+
+  const handleRotateTunnelToken = async (branch: CompanyBranch) => {
+    if (
+      branch.hasTunnelToken &&
+      !window.confirm(
+        `¿Generar un nuevo Token de Túnel para "${branch.name}"? El token anterior dejará de funcionar inmediatamente.`,
+      )
+    ) {
+      return;
+    }
+    setRotatingBranchId(branch.id);
+    setFeedback(null);
+    try {
+      const res = await radianAutomationService.rotateBranchTunnelToken(
+        companyId,
+        branch.id,
+      );
+      setTunnelCredentialsModal({
+        branchName: branch.name,
+        tunnelToken: res.tunnelToken,
+        tunnelWsUrl: res.tunnelWsUrl,
+      });
+      const updated = await radianAutomationService.getBranches(companyId);
+      setBranches(updated);
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        text:
+          err?.response?.data?.message ||
+          err?.message ||
+          'Error generando token de túnel',
+      });
+    } finally {
+      setRotatingBranchId(null);
+    }
+  };
+
+  const copyToClipboard = async (text: string, field: 'url' | 'token') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(field);
+      setTimeout(() => setCopiedField(null), 2000);
+    } catch {
+      // Fallback silencioso
     }
   };
 
@@ -351,17 +436,30 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
               Todas las sucursales activas serán consultadas al ejecutar la automatización RADIAN.
             </p>
           </div>
-          <Button
-            type="button"
-            variant="primary"
-            onClick={() => {
-              setEditingBranch(null);
-              setBranchModalOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Nueva Sucursal
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleRefreshBranches}
+              disabled={refreshingBranches}
+            >
+              <RefreshCw
+                className={`h-4 w-4 mr-1.5 ${refreshingBranches ? 'animate-spin' : ''}`}
+              />
+              Actualizar estado
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => {
+                setEditingBranch(null);
+                setBranchModalOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Nueva Sucursal
+            </Button>
+          </div>
         </div>
 
         {branches.length === 0 ? (
@@ -374,85 +472,136 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
               <thead className="bg-gray-50">
                 <tr>
                   <th className="px-4 py-3 text-left font-medium text-gray-600">Sucursal</th>
-                  <th className="px-4 py-3 text-left font-medium text-gray-600">URL Servicio</th>
-                  <th className="px-4 py-3 text-left font-medium text-gray-600">Autenticación</th>
+                  <th className="px-4 py-3 text-left font-medium text-gray-600">Conexión / URL</th>
+                  <th className="px-4 py-3 text-left font-medium text-gray-600">Modo / Autenticación</th>
                   <th className="px-4 py-3 text-left font-medium text-gray-600">Estado</th>
                   <th className="px-4 py-3 text-right font-medium text-gray-600">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {branches.map((branch) => (
-                  <tr key={branch.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-gray-900">{branch.name}</p>
-                      {branch.code && (
-                        <p className="text-xs text-gray-500">Código: {branch.code}</p>
-                      )}
-                      {branch.companyCode && (
-                        <p className="text-xs text-gray-500">
-                          Empresa SysPlus: {branch.companyCode}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-gray-700 break-all max-w-xs">
-                      {branch.serviceUrl}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-medium">
-                        {branch.authType}
-                      </span>
-                      {branch.credentialsMasked?.username && (
-                        <p className="text-xs text-gray-500 mt-1">
-                          Usr: {branch.credentialsMasked.username}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${
-                          branch.isActive
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-gray-100 text-gray-700'
-                        }`}
-                      >
-                        {branch.isActive ? 'Activa' : 'Inactiva'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={testingBranchId === branch.id}
-                        onClick={() => handleTestConnection(branch)}
-                      >
-                        <PlugZap className="h-3.5 w-3.5 mr-1" />
-                        {testingBranchId === branch.id ? 'Probando...' : 'Probar'}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setEditingBranch(branch);
-                          setBranchModalOpen(true);
-                        }}
-                      >
-                        <Edit2 className="h-3.5 w-3.5 mr-1" />
-                        Editar
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDeleteBranch(branch)}
-                        className="text-red-600 hover:bg-red-50 border-red-200"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                {branches.map((branch) => {
+                  const isTunnel = branch.connectionMode === 'TUNNEL';
+                  return (
+                    <tr key={branch.id} className="hover:bg-gray-50">
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-gray-900">{branch.name}</p>
+                        {branch.code && (
+                          <p className="text-xs text-gray-500">Código: {branch.code}</p>
+                        )}
+                        {branch.companyCode && (
+                          <p className="text-xs text-gray-500">
+                            Empresa SysPlus: {branch.companyCode}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700 break-all max-w-xs">
+                        {isTunnel ? (
+                          <div className="space-y-1">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
+                                branch.tunnelOnline
+                                  ? 'bg-green-100 text-green-800'
+                                  : 'bg-red-50 text-red-700'
+                              }`}
+                            >
+                              {branch.tunnelOnline ? (
+                                <Wifi className="h-3.5 w-3.5" />
+                              ) : (
+                                <WifiOff className="h-3.5 w-3.5" />
+                              )}
+                              {branch.tunnelOnline
+                                ? 'Túnel en línea'
+                                : 'Túnel desconectado'}
+                            </span>
+                            {branch.tunnelClientVersion && branch.tunnelOnline && (
+                              <p className="text-xs text-gray-500">
+                                Cliente v{branch.tunnelClientVersion}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          branch.serviceUrl
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {isTunnel ? (
+                          <span className="inline-flex px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-xs font-medium">
+                            WSS TUNNEL
+                          </span>
+                        ) : (
+                          <>
+                            <span className="inline-flex px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-medium">
+                              {branch.authType}
+                            </span>
+                            {branch.credentialsMasked?.username && (
+                              <p className="text-xs text-gray-500 mt-1">
+                                Usr: {branch.credentialsMasked.username}
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${
+                            branch.isActive
+                              ? 'bg-green-100 text-green-800'
+                              : 'bg-gray-100 text-gray-700'
+                          }`}
+                        >
+                          {branch.isActive ? 'Activa' : 'Inactiva'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                        {isTunnel && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={rotatingBranchId === branch.id}
+                            onClick={() => handleRotateTunnelToken(branch)}
+                          >
+                            <KeyRound className="h-3.5 w-3.5 mr-1" />
+                            {rotatingBranchId === branch.id
+                              ? 'Generando...'
+                              : 'Token'}
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={testingBranchId === branch.id}
+                          onClick={() => handleTestConnection(branch)}
+                        >
+                          <PlugZap className="h-3.5 w-3.5 mr-1" />
+                          {testingBranchId === branch.id ? 'Probando...' : 'Probar'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setEditingBranch(branch);
+                            setBranchModalOpen(true);
+                          }}
+                        >
+                          <Edit2 className="h-3.5 w-3.5 mr-1" />
+                          Editar
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDeleteBranch(branch)}
+                          className="text-red-600 hover:bg-red-50 border-red-200"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -469,6 +618,91 @@ const CompanyRadianConfigSection: React.FC<CompanyRadianConfigSectionProps> = ({
         }}
         onSave={handleSaveBranch}
       />
+
+      {tunnelCredentialsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-lg">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+              <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+                <KeyRound className="h-5 w-5 text-soltec-primary" />
+                <span>Credenciales de Túnel — {tunnelCredentialsModal.branchName}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setTunnelCredentialsModal(null)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4 text-sm">
+              <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-md text-xs">
+                Copia estos datos en <strong>InvoicesClient</strong> (Configuración → pestaña{' '}
+                <strong>Firebird y Túnel Seguro</strong>). Por seguridad, el token solo se muestra al generarlo.
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  URL WebSocket Backend
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={tunnelCredentialsModal.tunnelWsUrl}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-xs bg-gray-50 font-mono"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      copyToClipboard(tunnelCredentialsModal.tunnelWsUrl, 'url')
+                    }
+                  >
+                    <Copy className="h-3.5 w-3.5 mr-1" />
+                    {copiedField === 'url' ? 'Copiado' : 'Copiar'}
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Token de Túnel
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={tunnelCredentialsModal.tunnelToken}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-xs bg-gray-50 font-mono"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      copyToClipboard(tunnelCredentialsModal.tunnelToken, 'token')
+                    }
+                  >
+                    <Copy className="h-3.5 w-3.5 mr-1" />
+                    {copiedField === 'token' ? 'Copiado' : 'Copiar'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-3 border-t border-gray-200 flex justify-end">
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => setTunnelCredentialsModal(null)}
+              >
+                Entendido
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

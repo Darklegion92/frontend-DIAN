@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import Button from '../Button';
 import {
   BranchAuthType,
+  BranchConnectionMode,
   CompanyBranch,
   SaveBranchPayload,
 } from '../../types/radianAutomation';
@@ -22,6 +23,7 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
   onClose,
   onSave,
 }) => {
+  const [connectionMode, setConnectionMode] = useState<BranchConnectionMode>('TUNNEL');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [companyCode, setCompanyCode] = useState('');
@@ -40,6 +42,7 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
     if (isOpen) {
       setError(null);
       if (branch) {
+        setConnectionMode(branch.connectionMode || 'HTTP');
         setName(branch.name || '');
         setCode(branch.code || '');
         setCompanyCode(branch.companyCode || '');
@@ -53,6 +56,7 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
         setHeaderName(branch.credentialsMasked?.headerName || 'X-API-Key');
         setIsActive(branch.isActive);
       } else {
+        setConnectionMode('TUNNEL');
         setName('');
         setCode('');
         setCompanyCode('');
@@ -75,8 +79,33 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
     e.preventDefault();
     setError(null);
 
-    if (!name.trim() || !serviceUrl.trim()) {
-      setError('El nombre y la URL del servicio son obligatorios.');
+    if (!name.trim()) {
+      setError('El nombre de la sucursal es obligatorio.');
+      return;
+    }
+
+    if (connectionMode === 'TUNNEL') {
+      const payload: SaveBranchPayload = {
+        connectionMode: 'TUNNEL',
+        name: name.trim(),
+        code: code.trim() || undefined,
+        companyCode: companyCode.trim(),
+        isActive,
+      };
+      try {
+        await onSave(payload);
+      } catch (err: any) {
+        setError(
+          err?.response?.data?.message ||
+            err?.message ||
+            'Error al guardar la sucursal',
+        );
+      }
+      return;
+    }
+
+    if (!serviceUrl.trim()) {
+      setError('El nombre y la URL del servicio son obligatorios en modo HTTP directo.');
       return;
     }
 
@@ -110,6 +139,7 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
     }
 
     const payload: SaveBranchPayload = {
+      connectionMode: 'HTTP',
       name: name.trim(),
       code: code.trim() || undefined,
       companyCode: companyCode.trim(),
@@ -202,124 +232,152 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              URL Base del Servicio *
-            </label>
-            <input
-              type="url"
-              value={serviceUrl}
-              onChange={(e) => setServiceUrl(e.target.value)}
-              placeholder="https://sucursal.empresa.com/api/radian"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
-              required
-            />
-            <p className="text-xs text-gray-500 mt-1">
-              Se consultarán los endpoints <code>/health</code> y <code>/documents</code> sobre esta URL.
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Tipo de Autenticación *
+              Modo de Conexión *
             </label>
             <select
-              value={authType}
-              onChange={(e) => setAuthType(e.target.value as BranchAuthType)}
+              value={connectionMode}
+              onChange={(e) => setConnectionMode(e.target.value as BranchConnectionMode)}
               className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
             >
-              <option value="LOGIN_TOKEN">Login Token (Usuario / Contraseña → JWT)</option>
-              <option value="BEARER">Bearer Token fijo</option>
-              <option value="API_KEY">API Key en Header</option>
-              <option value="BASIC">HTTP Basic Auth</option>
+              <option value="TUNNEL">
+                Túnel Seguro Integrado (Recomendado - sin abrir puertos ni IP pública)
+              </option>
+              <option value="HTTP">HTTP / HTTPS Directo</option>
             </select>
           </div>
 
-          {authType === 'LOGIN_TOKEN' && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                URL de Login *
-              </label>
-              <input
-                type="url"
-                value={authLoginUrl}
-                onChange={(e) => setAuthLoginUrl(e.target.value)}
-                placeholder="https://sucursal.empresa.com/api/auth/login"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
-                required
-              />
+          {connectionMode === 'TUNNEL' ? (
+            <div className="p-3 bg-blue-50 border border-blue-200 text-blue-800 rounded-md text-xs space-y-1">
+              <p className="font-semibold">Conexión saliente vía WebSocket (WSS)</p>
+              <p>
+                No necesita abrir puertos en el router ni configurar IP fija. Al guardar, el sistema
+                generará un <strong>Token de Túnel</strong> para pegar en <strong>InvoicesClient</strong> en la sucursal.
+              </p>
             </div>
-          )}
+          ) : (
+            <>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  URL Base del Servicio *
+                </label>
+                <input
+                  type="url"
+                  value={serviceUrl}
+                  onChange={(e) => setServiceUrl(e.target.value)}
+                  placeholder="https://sucursal.empresa.com/api/radian"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
+                  required
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Se consultarán los endpoints <code>/health</code> y <code>/documents</code> sobre esta URL.
+                </p>
+              </div>
 
-          {(authType === 'LOGIN_TOKEN' || authType === 'BASIC') && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Usuario {branch ? '(dejar vacío para mantener)' : '*'}
+                  Tipo de Autenticación *
                 </label>
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder={branch?.credentialsMasked?.username || 'usuario'}
+                <select
+                  value={authType}
+                  onChange={(e) => setAuthType(e.target.value as BranchAuthType)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
-                />
+                >
+                  <option value="LOGIN_TOKEN">Login Token (Usuario / Contraseña → JWT)</option>
+                  <option value="BEARER">Bearer Token fijo</option>
+                  <option value="API_KEY">API Key en Header</option>
+                  <option value="BASIC">HTTP Basic Auth</option>
+                </select>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Contraseña {branch ? '(dejar vacío para mantener)' : '*'}
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={branch?.credentialsMasked?.hasPassword ? '••••••••' : 'contraseña'}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
-                />
-              </div>
-            </div>
-          )}
 
-          {authType === 'BEARER' && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Bearer Token {branch ? '(dejar vacío para mantener)' : '*'}
-              </label>
-              <input
-                type="password"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                placeholder={branch?.credentialsMasked?.hasToken ? '••••••••' : 'eyJ...'}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
-              />
-            </div>
-          )}
+              {authType === 'LOGIN_TOKEN' && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    URL de Login *
+                  </label>
+                  <input
+                    type="url"
+                    value={authLoginUrl}
+                    onChange={(e) => setAuthLoginUrl(e.target.value)}
+                    placeholder="https://sucursal.empresa.com/api/auth/login"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
+                    required
+                  />
+                </div>
+              )}
 
-          {authType === 'API_KEY' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Nombre del Header
-                </label>
-                <input
-                  type="text"
-                  value={headerName}
-                  onChange={(e) => setHeaderName(e.target.value)}
-                  placeholder="X-API-Key"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  API Key {branch ? '(dejar vacío para mantener)' : '*'}
-                </label>
-                <input
-                  type="password"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={branch?.credentialsMasked?.hasApiKey ? '••••••••' : 'api-key'}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
-                />
-              </div>
-            </div>
+              {(authType === 'LOGIN_TOKEN' || authType === 'BASIC') && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Usuario {branch ? '(dejar vacío para mantener)' : '*'}
+                    </label>
+                    <input
+                      type="text"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder={branch?.credentialsMasked?.username || 'usuario'}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Contraseña {branch ? '(dejar vacío para mantener)' : '*'}
+                    </label>
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={branch?.credentialsMasked?.hasPassword ? '••••••••' : 'contraseña'}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {authType === 'BEARER' && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Bearer Token {branch ? '(dejar vacío para mantener)' : '*'}
+                  </label>
+                  <input
+                    type="password"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                    placeholder={branch?.credentialsMasked?.hasToken ? '••••••••' : 'eyJ...'}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
+                  />
+                </div>
+              )}
+
+              {authType === 'API_KEY' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Nombre del Header
+                    </label>
+                    <input
+                      type="text"
+                      value={headerName}
+                      onChange={(e) => setHeaderName(e.target.value)}
+                      placeholder="X-API-Key"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      API Key {branch ? '(dejar vacío para mantener)' : '*'}
+                    </label>
+                    <input
+                      type="password"
+                      value={apiKey}
+                      onChange={(e) => setApiKey(e.target.value)}
+                      placeholder={branch?.credentialsMasked?.hasApiKey ? '••••••••' : 'api-key'}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
+                    />
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
           <div className="flex items-center space-x-2 pt-2">

@@ -1,5 +1,7 @@
 export type BranchAuthType = 'LOGIN_TOKEN' | 'BEARER' | 'BASIC' | 'API_KEY';
 
+export type BranchConnectionMode = 'HTTP' | 'TUNNEL';
+
 export type RadianBatchStatus =
   | 'PENDING'
   | 'FETCHING_BRANCHES'
@@ -69,6 +71,7 @@ export interface BranchCredentialsInput {
 export interface CompanyBranch {
   id: number;
   companyId: number;
+  connectionMode: BranchConnectionMode;
   name: string;
   code: string | null;
   companyCode?: string | null;
@@ -76,6 +79,12 @@ export interface CompanyBranch {
   authType: BranchAuthType;
   authLoginUrl: string | null;
   credentialsMasked: MaskedBranchCredentials;
+  hasTunnelToken?: boolean;
+  tunnelOnline?: boolean;
+  tunnelConnectedAt?: string | null;
+  tunnelClientVersion?: string | null;
+  tunnelToken?: string;
+  tunnelWsUrl?: string;
   isActive: boolean;
   lastSyncAt: string | null;
   createdAt: string;
@@ -83,14 +92,21 @@ export interface CompanyBranch {
 }
 
 export interface SaveBranchPayload {
+  connectionMode?: BranchConnectionMode;
   name: string;
   code?: string;
   companyCode?: string;
-  serviceUrl: string;
-  authType: BranchAuthType;
+  serviceUrl?: string;
+  authType?: BranchAuthType;
   authLoginUrl?: string;
   credentials?: BranchCredentialsInput;
   isActive: boolean;
+}
+
+export interface RotateTunnelTokenResponse {
+  branch: CompanyBranch;
+  tunnelToken: string;
+  tunnelWsUrl: string;
 }
 
 export interface BranchTestConnectionResult {
