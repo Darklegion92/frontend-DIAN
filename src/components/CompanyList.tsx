@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Search, Plus, Eye, Calendar, MapPin, Phone, Mail, MoreVertical, FileText, Shield, FolderOpen, ChevronDown, ArrowUpCircle, Settings, Upload, Image, X, FlaskConical, Users, CheckCircle2 } from 'lucide-react';
+import { Building2, Search, Plus, Eye, Calendar, MapPin, Phone, Mail, MoreVertical, FileText, Shield, FolderOpen, ChevronDown, ArrowUpCircle, Settings, Upload, Image, X, FlaskConical, Users, CheckCircle2, Zap } from 'lucide-react';
 import { Company, PaginatedResponse, PaginationQuery } from '../types/company';
 import { companyService } from '../services/companyService';
 import { invoiceService, GenerateTestInvoiceResult } from '../services/invoiceService';
@@ -237,6 +237,9 @@ const CompanyList: React.FC = () => {
       case 'ver-documentos':
         // Navegar a documentos de la empresa con filtro aplicado
         navigate(`/documents?company=${company.identificationNumber}`);
+        break;
+      case 'config-radian':
+        navigate(`/companies/${company.id}?tab=sucursales`);
         break;
       case 'pasar-produccion':
         // Abrir modal para pasar a producción
@@ -662,6 +665,14 @@ const CompanyList: React.FC = () => {
                   <FolderOpen className="h-4 w-4 mr-3 text-orange-500" />
                   Ver Documentos
                 </button>
+
+                <button
+                  onClick={() => handleAction('config-radian', company)}
+                  className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-sky-50 hover:text-sky-700 transition-colors"
+                >
+                  <Zap className="h-4 w-4 mr-3 text-sky-500" />
+                  Config. RADIAN / Sucursales
+                </button>
                 
                 {/* Acciones avanzadas solo para admin */}
                 {canEditCompany && (
@@ -960,6 +971,16 @@ const CompanyList: React.FC = () => {
                           >
                             <FolderOpen className="h-3 w-3 mr-1" />
                             Docs.
+                          </Button>
+
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleAction('config-radian', company)}
+                            className="text-xs px-2 py-1 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-200"
+                          >
+                            <Zap className="h-3 w-3 mr-1" />
+                            RADIAN
                           </Button>
                           
                           <Button

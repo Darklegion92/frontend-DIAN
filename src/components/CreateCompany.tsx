@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Building2, Save, ArrowLeft, AlertCircle, Copy, Check, Lock } from 'lucide-react';
 import Button from './Button';
 import Input from './Input';
@@ -9,6 +9,7 @@ import { companyService } from '../services/companyService';
 import { catalogService, CatalogOption } from '../services/catalogService';
 import { usePermissions } from '../hooks/usePermissions';
 import Tabs from './Tabs';
+import CompanyRadianConfigSection from './RadianAutomation/CompanyRadianConfigSection';
 
 interface CreateCompanyForm {
   nit: string;
@@ -152,8 +153,17 @@ const CopyableField: React.FC<CopyableFieldProps> = ({ label, value, disabled })
 const CreateCompany: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
+  const [searchParams] = useSearchParams();
   const isEditing = !!id;
   const { canCreateCompany, canEditCompany } = usePermissions();
+
+  const visibleTabs = React.useMemo(
+    () =>
+      isEditing
+        ? [...TABS, { id: 'sucursales', label: 'Sucursales y RADIAN' }]
+        : TABS,
+    [isEditing],
+  );
 
   useEffect(() => {
     // Si no tiene permisos para crear empresa y está intentando crear una
@@ -162,7 +172,18 @@ const CreateCompany: React.FC = () => {
     }
   }, [isEditing, canCreateCompany, navigate]);
   
-  const [activeTab, setActiveTab] = useState('basic');
+  const [activeTab, setActiveTab] = useState(() => {
+    const requested = searchParams.get('tab');
+    const validIds = isEditing ? [...TABS.map((t) => t.id), 'sucursales'] : TABS.map((t) => t.id);
+    return requested && validIds.includes(requested) ? requested : 'basic';
+  });
+
+  useEffect(() => {
+    const requested = searchParams.get('tab');
+    if (requested && visibleTabs.some((t) => t.id === requested)) {
+      setActiveTab(requested);
+    }
+  }, [searchParams, visibleTabs]);
   const [loading, setLoading] = useState(false);
   const [loadingCatalogs, setLoadingCatalogs] = useState(true);
   const [loadingCompany, setLoadingCompany] = useState(isEditing);
@@ -801,51 +822,60 @@ const CreateCompany: React.FC = () => {
       <div className="bg-white rounded-lg shadow-sm">
         <div className="px-6 pt-6">
           <Tabs
-            tabs={TABS}
+            tabs={visibleTabs}
             activeTab={activeTab}
             onTabChange={setActiveTab}
           />
         </div>
         
-        <form onSubmit={handleSubmit}>
+        {activeTab === 'sucursales' && isEditing && id ? (
           <div className="p-6">
-            {renderActiveTab()}
+            <CompanyRadianConfigSection
+              companyId={Number(id)}
+              defaultEmail={formData.email || undefined}
+            />
           </div>
+        ) : (
+          <form onSubmit={handleSubmit}>
+            <div className="p-6">
+              {renderActiveTab()}
+            </div>
 
-          {/* Botones */}
-          <div className="flex flex-col sm:flex-row sm:justify-end space-y-2 sm:space-y-0 sm:space-x-4 p-6 border-t border-gray-200">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleCancel}
-              disabled={loading}
-              className="w-full sm:w-auto"
-            >
-              {isReadOnly ? 'Cerrar' : 'Cancelar'}
-            </Button>
-            
-            {!isReadOnly && (
+            {/* Botones */}
+            <div className="flex flex-col sm:flex-row sm:justify-end space-y-2 sm:space-y-0 sm:space-x-4 p-6 border-t border-gray-200">
               <Button
-                type="submit"
-                variant="primary"
-                disabled={isFormDisabled}
+                type="button"
+                variant="outline"
+                onClick={handleCancel}
+                disabled={loading}
                 className="w-full sm:w-auto"
               >
-                {loading ? (
-                  <>
-                    <LoadingSpinner size="sm" color="white" />
-                    <span className="ml-2">Guardando...</span>
-                  </>
-                ) : (
-                  <>
-                    <Save className="h-4 w-4 mr-2" />
-                    {isEditing ? 'Actualizar Empresa' : 'Crear Empresa'}
-                  </>
-                )}
+                {isReadOnly ? 'Cerrar' : 'Cancelar'}
               </Button>
-            )}
-          </div>
-        </form>
+              
+              {!isReadOnly && (
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={isFormDisabled}
+                  className="w-full sm:w-auto"
+                >
+                  {loading ? (
+                    <>
+                      <LoadingSpinner size="sm" color="white" />
+                      <span className="ml-2">Guardando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4 mr-2" />
+                      {isEditing ? 'Actualizar Empresa' : 'Crear Empresa'}
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

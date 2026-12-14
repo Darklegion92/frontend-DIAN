@@ -103,6 +103,26 @@ class CompanyService {
   }
 
   /**
+   * Obtener una company específica por NIT
+   */
+  async getCompanyByNit(nit: string): Promise<Company> {
+    try {
+      const response = await apiClient.get(`/companies/by-nit/${encodeURIComponent(nit.trim())}`);
+
+      if (response.data && response.data.data) {
+        return response.data.data;
+      }
+
+      return response.data;
+    } catch (error: any) {
+      if (error.response?.data?.message) {
+        throw new Error(error.response.data.message);
+      }
+      throw new Error('Error al obtener la empresa asignada. Verifique su conexión a internet.');
+    }
+  }
+
+  /**
    * Crear una nueva company
    */
   async createCompany(companyData: any): Promise<Company> {

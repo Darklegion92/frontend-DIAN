@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Inbox, Filter, X, Search, Calendar, User, Hash, Check, XCircle, ExternalLink } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Inbox, Filter, X, Search, Calendar, User, Hash, Check, XCircle, ExternalLink, Zap } from 'lucide-react';
 import api from '../../config/api';
 import LoadingSpinner from '../LoadingSpinner';
 import Button from '../Button';
@@ -56,6 +57,7 @@ interface ApiResponse {
 }
 
 export const ReceivedDocumentsList: React.FC = () => {
+  const navigate = useNavigate();
   const [radianes, setRadianes] = useState<Radian[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -404,6 +406,14 @@ export const ReceivedDocumentsList: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
+          <Button
+            variant="primary"
+            onClick={() => navigate('/radian-automation')}
+            className="flex items-center"
+          >
+            <Zap className="h-4 w-4 mr-2 flex-shrink-0" />
+            Automatización RADIAN (Excel)
+          </Button>
           <Button
             variant="primary"
             onClick={openFetchModal}

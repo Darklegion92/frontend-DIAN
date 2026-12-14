@@ -14,6 +14,8 @@ import RoleBasedRoute from './components/RoleBasedRoute';
 import LoadingSpinner from './components/LoadingSpinner';
 import { ReceivedDocumentsList } from './components/ReceivedDocuments/ReceivedDocumentsList';
 import VersionManagement from './components/VersionManagement';
+import CompanyRadianConfigPage from './components/RadianAutomation/CompanyRadianConfigPage';
+import RadianAutomationPage from './components/RadianAutomation/RadianAutomationPage';
 
 // Componente para rutas protegidas (requiere autenticación)
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -136,6 +138,32 @@ const AppContent: React.FC = () => {
               </ProtectedRoute>
             } 
           />
+
+          <Route
+            path="/companies/:companyId/radian-config"
+            element={
+              <ProtectedRoute>
+                <RoleBasedRoute allowedRoles={[UserRole.ADMIN, UserRole.DEALER]}>
+                  <Layout>
+                    <CompanyRadianConfigPage />
+                  </Layout>
+                </RoleBasedRoute>
+              </ProtectedRoute>
+            }
+          />
+
+          {user?.company_document && user.company_document.trim() !== '' && (
+            <Route
+              path="/radian-automation"
+              element={
+                <ProtectedRoute>
+                  <Layout>
+                    <RadianAutomationPage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+          )}
           
           {/* RUTAS DE DOCUMENTOS - ADMIN Y DEALER */}
           <Route 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Building2, LogOut, Menu, X, FileText, Users, UserCircle, Inbox, Settings } from 'lucide-react';
+import { Building2, LogOut, Menu, X, FileText, Users, UserCircle, Inbox, Settings, Zap } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { usePermissions } from '../hooks/usePermissions';
 import { UserRole } from '../services/authService';
@@ -94,13 +94,20 @@ const Sidebar: React.FC<SidebarProps> = ({ className = '', onToggle }) => {
         description: 'Documentos electrónicos'
       });
 
-      // Documentos Recibidos - ADMIN Y DEALER
+      // Documentos Recibidos y Automatización RADIAN - SOLO USUARIO CON EMPRESA ASIGNADA
       if (user?.company_document && user.company_document.trim() !== '') {
         items.push({
           name: 'Radianes',
           path: '/received-documents',
           icon: Inbox,
           description: 'Gestión de RADIANES'
+        });
+
+        items.push({
+          name: 'Automatización RADIAN',
+          path: '/radian-automation',
+          icon: Zap,
+          description: 'Cruce Excel y 3 acuses'
         });
       }
     }
