@@ -35,7 +35,6 @@ export type RadianEventApplyStatus =
 export interface CompanyRadianConfig {
   id: number;
   companyId: number;
-  companyCode?: string | null;
   resultEmails: string;
   amountTolerance: number;
   autoApplyEvents: boolean;
@@ -46,7 +45,6 @@ export interface CompanyRadianConfig {
 
 export interface UpsertCompanyRadianConfigPayload {
   resultEmails: string;
-  companyCode?: string;
   amountTolerance: number;
   autoApplyEvents: boolean;
   isActive: boolean;
@@ -73,6 +71,7 @@ export interface CompanyBranch {
   companyId: number;
   name: string;
   code: string | null;
+  companyCode?: string | null;
   serviceUrl: string;
   authType: BranchAuthType;
   authLoginUrl: string | null;
@@ -86,6 +85,7 @@ export interface CompanyBranch {
 export interface SaveBranchPayload {
   name: string;
   code?: string;
+  companyCode?: string;
   serviceUrl: string;
   authType: BranchAuthType;
   authLoginUrl?: string;

@@ -24,6 +24,7 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
+  const [companyCode, setCompanyCode] = useState('');
   const [serviceUrl, setServiceUrl] = useState('');
   const [authType, setAuthType] = useState<BranchAuthType>('LOGIN_TOKEN');
   const [authLoginUrl, setAuthLoginUrl] = useState('');
@@ -41,6 +42,7 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
       if (branch) {
         setName(branch.name || '');
         setCode(branch.code || '');
+        setCompanyCode(branch.companyCode || '');
         setServiceUrl(branch.serviceUrl || '');
         setAuthType(branch.authType || 'LOGIN_TOKEN');
         setAuthLoginUrl(branch.authLoginUrl || '');
@@ -53,6 +55,7 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
       } else {
         setName('');
         setCode('');
+        setCompanyCode('');
         setServiceUrl('');
         setAuthType('LOGIN_TOKEN');
         setAuthLoginUrl('');
@@ -109,6 +112,7 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
     const payload: SaveBranchPayload = {
       name: name.trim(),
       code: code.trim() || undefined,
+      companyCode: companyCode.trim(),
       serviceUrl: serviceUrl.trim(),
       authType,
       authLoginUrl: authType === 'LOGIN_TOKEN' ? authLoginUrl.trim() : undefined,
@@ -177,6 +181,23 @@ const BranchFormModal: React.FC<BranchFormModalProps> = ({
                 className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Código Empresa SysPlus (opcional)
+            </label>
+            <input
+              type="text"
+              value={companyCode}
+              onChange={(e) => setCompanyCode(e.target.value)}
+              placeholder="Ej. 001"
+              maxLength={50}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-soltec-primary focus:border-soltec-primary"
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              Reemplaza la carpeta de empresa en la ruta Firebird de esta sucursal (ej. C:/sysplus/datos/001/SYSPLUS.FDB).
+            </p>
           </div>
 
           <div>
