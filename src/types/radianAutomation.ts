@@ -30,6 +30,7 @@ export type RadianEventApplyStatus =
   | 'SKIPPED_NO_CUFE'
   | 'SKIPPED_ALREADY_ACCEPTED'
   | 'SKIPPED_DRY_RUN'
+  | 'APPLIED_030_ONLY'
   | 'APPLIED_ALL_3'
   | 'PARTIAL_ERROR'
   | 'FAILED';

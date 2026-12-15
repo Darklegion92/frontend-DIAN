@@ -145,6 +145,8 @@ const RadianBatchDetailView: React.FC<RadianBatchDetailViewProps> = ({
       case 'APPLIED_ALL_3':
       case 'SKIPPED_ALREADY_ACCEPTED':
         return 'bg-emerald-100 text-emerald-800';
+      case 'APPLIED_030_ONLY':
+        return 'bg-sky-100 text-sky-800';
       case 'FAILED':
       case 'PARTIAL_ERROR':
         return 'bg-red-100 text-red-800';
@@ -367,6 +369,7 @@ const RadianBatchDetailView: React.FC<RadianBatchDetailViewProps> = ({
               >
                 <option value="">Todos</option>
                 <option value="APPLIED_ALL_3">APPLIED_ALL_3</option>
+                <option value="APPLIED_030_ONLY">APPLIED_030_ONLY (Solo 1er acuse)</option>
                 <option value="SKIPPED_NOT_CREDIT">SKIPPED_NOT_CREDIT</option>
                 <option value="SKIPPED_REVIEW_FAILED">SKIPPED_REVIEW_FAILED</option>
                 <option value="SKIPPED_DRY_RUN">SKIPPED_DRY_RUN</option>
