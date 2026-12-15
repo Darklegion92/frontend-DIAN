@@ -414,7 +414,7 @@ const RadianBatchDetailView: React.FC<RadianBatchDetailViewProps> = ({
                         {item.excelDocumentNumber || '(Vacío)'}
                       </p>
                       <p className="text-gray-500">
-                        Pref: {item.excelPrefix || '∅'} | Fol: {item.excelFolio || '∅'}
+                        {item.excelPrefix ? `Pref: ${item.excelPrefix} | ` : ''}Fol: {item.excelFolio || '∅'}
                       </p>
                     </td>
                     <td className="px-3 py-2">
