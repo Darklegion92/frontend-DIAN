@@ -17,6 +17,7 @@ import { companyService } from '../../services/companyService';
 import { radianAutomationService } from '../../services/radianAutomationService';
 import { Company } from '../../types/company';
 import { RadianAutomationBatch } from '../../types/radianAutomation';
+import { getBatchStatusLabel } from '../../utils/radianStatusLabels';
 import RadianBatchDetailView from './RadianBatchDetailView';
 
 const RadianAutomationPage: React.FC = () => {
@@ -411,7 +412,7 @@ const RadianAutomationPage: React.FC = () => {
                             : 'bg-blue-100 text-blue-800'
                         }`}
                       >
-                        {b.status}
+                        {getBatchStatusLabel(b.status)}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-right text-xs">

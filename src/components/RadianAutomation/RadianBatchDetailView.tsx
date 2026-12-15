@@ -15,6 +15,13 @@ import {
   RadianAutomationBatch,
   RadianReviewItem,
 } from '../../types/radianAutomation';
+import {
+  getBatchStatusLabel,
+  getMismatchFieldLabel,
+  getRadianStatusLabel,
+  getReviewStatusLabel,
+  getSingleEventStatusLabel,
+} from '../../utils/radianStatusLabels';
 
 interface RadianBatchDetailViewProps {
   batch: RadianAutomationBatch;
@@ -169,7 +176,7 @@ const RadianBatchDetailView: React.FC<RadianBatchDetailViewProps> = ({
           <p className="text-xs text-gray-500 mt-1">
             ID: {batch.id} | NIT: {batch.companyNit} | Rango sucursales:{' '}
             <strong>{batch.dateFrom}</strong> a <strong>{batch.dateTo}</strong> | Estado:{' '}
-            <strong>{batch.status}</strong> {batch.dryRun ? '(Modo Prueba)' : ''}
+            <strong>{getBatchStatusLabel(batch.status)}</strong> {batch.dryRun ? '(Modo Prueba)' : ''}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -350,12 +357,12 @@ const RadianBatchDetailView: React.FC<RadianBatchDetailViewProps> = ({
                 className="px-3 py-1.5 border border-gray-300 rounded-md text-sm"
               >
                 <option value="">Todos</option>
-                <option value="MATCHED_OK">MATCHED_OK</option>
-                <option value="DISCREPANCY">DISCREPANCY</option>
-                <option value="INVALID_EXCEL_ROW">INVALID_EXCEL_ROW</option>
-                <option value="NOT_FOUND_IN_BRANCHES">NOT_FOUND_IN_BRANCHES</option>
-                <option value="DUPLICATE_IN_BRANCHES">DUPLICATE_IN_BRANCHES</option>
-                <option value="SKIPPED_NON_INVOICE">SKIPPED_NON_INVOICE</option>
+                <option value="MATCHED_OK">{getReviewStatusLabel('MATCHED_OK')}</option>
+                <option value="DISCREPANCY">{getReviewStatusLabel('DISCREPANCY')}</option>
+                <option value="INVALID_EXCEL_ROW">{getReviewStatusLabel('INVALID_EXCEL_ROW')}</option>
+                <option value="NOT_FOUND_IN_BRANCHES">{getReviewStatusLabel('NOT_FOUND_IN_BRANCHES')}</option>
+                <option value="DUPLICATE_IN_BRANCHES">{getReviewStatusLabel('DUPLICATE_IN_BRANCHES')}</option>
+                <option value="SKIPPED_NON_INVOICE">{getReviewStatusLabel('SKIPPED_NON_INVOICE')}</option>
               </select>
             </div>
             <div>
@@ -368,13 +375,13 @@ const RadianBatchDetailView: React.FC<RadianBatchDetailViewProps> = ({
                 className="px-3 py-1.5 border border-gray-300 rounded-md text-sm"
               >
                 <option value="">Todos</option>
-                <option value="APPLIED_ALL_3">APPLIED_ALL_3</option>
-                <option value="APPLIED_030_ONLY">APPLIED_030_ONLY (Solo 1er acuse)</option>
-                <option value="SKIPPED_NOT_CREDIT">SKIPPED_NOT_CREDIT</option>
-                <option value="SKIPPED_REVIEW_FAILED">SKIPPED_REVIEW_FAILED</option>
-                <option value="SKIPPED_DRY_RUN">SKIPPED_DRY_RUN</option>
-                <option value="FAILED">FAILED</option>
-                <option value="PARTIAL_ERROR">PARTIAL_ERROR</option>
+                <option value="APPLIED_ALL_3">{getRadianStatusLabel('APPLIED_ALL_3')}</option>
+                <option value="APPLIED_030_ONLY">{getRadianStatusLabel('APPLIED_030_ONLY')}</option>
+                <option value="SKIPPED_NOT_CREDIT">{getRadianStatusLabel('SKIPPED_NOT_CREDIT')}</option>
+                <option value="SKIPPED_REVIEW_FAILED">{getRadianStatusLabel('SKIPPED_REVIEW_FAILED')}</option>
+                <option value="SKIPPED_DRY_RUN">{getRadianStatusLabel('SKIPPED_DRY_RUN')}</option>
+                <option value="FAILED">{getRadianStatusLabel('FAILED')}</option>
+                <option value="PARTIAL_ERROR">{getRadianStatusLabel('PARTIAL_ERROR')}</option>
               </select>
             </div>
           </>
@@ -473,11 +480,11 @@ const RadianBatchDetailView: React.FC<RadianBatchDetailViewProps> = ({
                           item.reviewStatus,
                         )}`}
                       >
-                        {item.reviewStatus}
+                        {getReviewStatusLabel(item.reviewStatus)}
                       </span>
                       {item.mismatchFields && item.mismatchFields.length > 0 && (
                         <p className="text-red-700 font-medium mt-1">
-                          Campos: {item.mismatchFields.join(', ')}
+                          Campos: {item.mismatchFields.map(getMismatchFieldLabel).join(', ')}
                         </p>
                       )}
                       {item.reviewNotes && (
@@ -490,13 +497,13 @@ const RadianBatchDetailView: React.FC<RadianBatchDetailViewProps> = ({
                           item.radianStatus,
                         )}`}
                       >
-                        {item.radianStatus}
+                        {getRadianStatusLabel(item.radianStatus)}
                       </span>
                       {(item.event030Status || item.event032Status || item.event033Status) && (
                         <p className="text-gray-500 mt-1">
-                          030:{item.event030Status || '-'} | 032:
-                          {item.event032Status || '-'} | 033:
-                          {item.event033Status || '-'}
+                          030: {getSingleEventStatusLabel(item.event030Status)} | 032:{' '}
+                          {getSingleEventStatusLabel(item.event032Status)} | 033:{' '}
+                          {getSingleEventStatusLabel(item.event033Status)}
                         </p>
                       )}
                       {item.radianErrorMessage && (
